@@ -1,0 +1,564 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>RoleForge - AI 角色对话系统</title>
+<style>
+:root {
+  color-scheme: light;
+  --bg: #1a1410;
+  --surface: #241e18;
+  --surface-hover: #2e261f;
+  --border: #3a3028;
+  --text: #d4c8b8;
+  --text-dim: #8a7e6f;
+  --text-bright: #f0e8d8;
+  --accent: #c49a3c;
+  --accent-glow: rgba(196, 154, 60, 0.25);
+  --danger: #c44a3c;
+  --success: #5a9e5f;
+  --radius: 8px;
+  --font-display: 'Georgia', 'Times New Roman', serif;
+  --font-body: system-ui, -apple-system, 'Segoe UI', sans-serif;
+}
+
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-body);
+  min-height: 100vh;
+  display: flex;
+}
+
+/* ── Sidebar ── */
+.sidebar {
+  width: 280px; min-width: 280px;
+  background: var(--surface); border-right: 1px solid var(--border);
+  padding: 20px; display: flex; flex-direction: column; gap: 16px;
+  overflow-y: auto; height: 100vh; position: sticky; top: 0;
+}
+.sidebar h2 {
+  font-family: var(--font-display); font-size: 1.15rem;
+  color: var(--accent); letter-spacing: 1px;
+}
+.npc-list { display: flex; flex-direction: column; gap: 6px; }
+.npc-card {
+  padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius);
+  cursor: pointer; transition: all 0.15s; background: var(--surface);
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+}
+.npc-card:hover { background: var(--surface-hover); border-color: var(--accent); }
+.npc-card.active { border-color: var(--accent); background: var(--accent-glow); }
+.npc-card .info { flex: 1; min-width: 0; }
+.npc-card .name { font-weight: 600; color: var(--text-bright); font-size: 0.95rem; }
+.npc-card .role { font-size: 0.8rem; color: var(--text-dim); margin-top: 2px; }
+.npc-card .loc { font-size: 0.75rem; color: var(--text-dim); opacity: 0.7; }
+.npc-card .delete-btn {
+  width: 24px; height: 24px; border-radius: 50%; border: 1px solid transparent;
+  background: transparent; color: var(--text-dim); cursor: pointer;
+  font-size: 1rem; line-height: 1; display: flex; align-items: center;
+  justify-content: center; transition: all 0.15s; flex-shrink: 0;
+}
+.npc-card .delete-btn:hover { color: var(--danger); border-color: var(--danger); background: rgba(196,74,60,0.1); }
+
+.sidebar-actions { display: flex; gap: 8px; }
+.btn {
+  padding: 8px 14px; border: 1px solid var(--border); border-radius: var(--radius);
+  background: var(--surface); color: var(--text); cursor: pointer; font-size: 0.82rem;
+  transition: all 0.15s; font-family: var(--font-body);
+}
+.btn:hover { background: var(--surface-hover); border-color: var(--accent); }
+.btn.accent { background: var(--accent); color: var(--bg); border-color: var(--accent); font-weight: 600; }
+.btn.accent:hover { opacity: 0.9; }
+.btn.accent:disabled { opacity: 0.4; cursor: not-allowed; }
+.btn.danger { border-color: var(--danger); color: var(--danger); }
+.btn.danger:hover { background: var(--danger); color: #fff; }
+.btn.small { padding: 4px 10px; font-size: 0.75rem; }
+
+/* ── Main chat ── */
+.main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+.chat-header {
+  padding: 16px 24px; border-bottom: 1px solid var(--border);
+  display: flex; align-items: center; gap: 16px; background: var(--surface);
+}
+.chat-header .title { font-family: var(--font-display); font-size: 1.2rem; color: var(--text-bright); }
+.chat-header .subtitle { font-size: 0.82rem; color: var(--text-dim); }
+.mood-bar-wrap {
+  display: flex; align-items: center; gap: 10px; margin-left: auto;
+  padding: 6px 14px; border: 1px solid var(--border); border-radius: 20px;
+}
+.mood-bar-outer { width: 100px; height: 6px; background: var(--border); border-radius: 3px; overflow: hidden; }
+.mood-bar-inner { height: 100%; border-radius: 3px; transition: width 0.5s, background 0.5s; }
+.mood-label { font-size: 0.78rem; color: var(--text-dim); white-space: nowrap; min-width: 75px; }
+
+/* ── Chat area ── */
+.chat-area { flex: 1; overflow-y: auto; padding: 24px; display: flex; flex-direction: column; gap: 16px; }
+.chat-msg {
+  max-width: 75%; padding: 14px 18px; border-radius: var(--radius);
+  line-height: 1.55; font-size: 0.92rem; animation: fadeIn 0.25s;
+}
+@keyframes fadeIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
+.chat-msg.player { align-self: flex-end; background: var(--accent-glow); border: 1px solid rgba(196,154,60,0.3); color: var(--text-bright); }
+.chat-msg.npc { align-self: flex-start; background: var(--surface); border: 1px solid var(--border); color: var(--text); }
+.chat-msg .sender { font-size: 0.72rem; color: var(--text-dim); margin-bottom: 4px; text-transform: uppercase; letter-spacing: 1px; }
+.chat-msg .emotion-tag { font-size: 0.7rem; color: var(--accent); margin-left: 8px; }
+
+.chat-input-wrap {
+  padding: 16px 24px; border-top: 1px solid var(--border);
+  display: flex; gap: 10px; background: var(--surface);
+}
+.chat-input-wrap input {
+  flex: 1; padding: 12px 16px; border: 1px solid var(--border);
+  border-radius: var(--radius); background: var(--bg); color: var(--text);
+  font-size: 0.92rem; font-family: var(--font-body);
+}
+.chat-input-wrap input:focus { outline: none; border-color: var(--accent); }
+.chat-input-wrap input:disabled { opacity: 0.5; }
+.empty-state {
+  flex: 1; display: flex; align-items: center; justify-content: center;
+  color: var(--text-dim); font-size: 1.1rem; font-family: var(--font-display); opacity: 0.6;
+}
+
+/* Typing indicator */
+.typing-indicator {
+  align-self: flex-start; padding: 14px 18px;
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: var(--radius); display: flex; gap: 4px; animation: fadeIn 0.25s;
+}
+.typing-indicator span {
+  width: 6px; height: 6px; border-radius: 50%; background: var(--text-dim);
+  animation: bounce 1.2s infinite;
+}
+.typing-indicator span:nth-child(2) { animation-delay: 0.2s; }
+.typing-indicator span:nth-child(3) { animation-delay: 0.4s; }
+@keyframes bounce { 0%,60%,100% { opacity: 0.3; transform: translateY(0); } 30% { opacity: 1; transform: translateY(-6px); } }
+
+/* ── Editor Overlay ── */
+.overlay {
+  position: fixed; inset: 0; background: rgba(0,0,0,0.7);
+  display: flex; align-items: center; justify-content: center; z-index: 100;
+  display: none;
+}
+.overlay.show { display: flex; }
+.editor {
+  background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+  width: 720px; max-height: 85vh; overflow-y: auto; padding: 28px;
+  display: flex; flex-direction: column; gap: 16px;
+}
+.editor h2 { font-family: var(--font-display); color: var(--accent); font-size: 1.2rem; }
+.editor label { font-size: 0.8rem; color: var(--text-dim); text-transform: uppercase; letter-spacing: 0.5px; }
+.editor input, .editor textarea {
+  width: 100%; padding: 10px 14px; border: 1px solid var(--border);
+  border-radius: var(--radius); background: var(--bg); color: var(--text);
+  font-size: 0.9rem; font-family: var(--font-body);
+}
+.editor input:focus, .editor textarea:focus { outline: none; border-color: var(--accent); }
+.editor textarea { min-height: 80px; resize: vertical; }
+.editor .row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.editor .row3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px; }
+.editor .actions { display: flex; gap: 10px; justify-content: flex-end; margin-top: 8px; }
+
+.template-editor-section { border: 1px solid var(--border); border-radius: var(--radius); padding: 14px; }
+.template-editor-section h3 { font-size: 0.85rem; color: var(--text-bright); margin-bottom: 8px; }
+.knowledge-tags { display: flex; flex-wrap: wrap; gap: 6px; }
+.knowledge-tag {
+  padding: 4px 10px; background: var(--bg); border: 1px solid var(--border);
+  border-radius: 12px; font-size: 0.78rem; display: flex; align-items: center; gap: 6px;
+}
+.knowledge-tag .remove { cursor: pointer; color: var(--text-dim); font-weight: bold; }
+.knowledge-tag .remove:hover { color: var(--danger); }
+.add-tag-row { display: flex; gap: 8px; margin-top: 8px; }
+.add-tag-row input { flex: 1; }
+
+.toast {
+  position: fixed; bottom: 30px; left: 50%; transform: translateX(-50%);
+  padding: 12px 24px; border-radius: var(--radius); font-size: 0.88rem;
+  z-index: 200; animation: fadeIn 0.3s; background: var(--success); color: #fff;
+}
+.toast.error { background: var(--danger); }
+</style>
+</head>
+<body>
+
+<!-- Sidebar -->
+<aside class="sidebar">
+  <h2>⚔ NPC 选择</h2>
+  <div class="npc-list" id="npcList"></div>
+  <div class="sidebar-actions">
+    <button class="btn accent" onclick="openEditor()">+ 新角色</button>
+    <button class="btn" onclick="resetChat()">重置对话</button>
+  </div>
+  <div style="margin-top: auto; padding-top: 16px; border-top: 1px solid var(--border);">
+    <div style="font-size:0.72rem; color:var(--text-dim);">
+      API: <span id="apiStatus" style="color:var(--success)">●</span> <span id="apiLabel">DeepSeek</span>
+    </div>
+  </div>
+</aside>
+
+<!-- Main Chat -->
+<div class="main">
+  <div class="chat-header">
+    <div>
+      <div class="title" id="headerName">选择一位 NPC</div>
+      <div class="subtitle" id="headerRole"></div>
+    </div>
+    <div class="mood-bar-wrap" id="moodWrap" style="display:none">
+      <span id="moodIcon">😐</span>
+      <div class="mood-bar-outer"><div class="mood-bar-inner" id="moodBar" style="width:60%"></div></div>
+      <span class="mood-label" id="moodLabel">60%</span>
+    </div>
+  </div>
+  <div class="chat-area" id="chatArea">
+    <div class="empty-state">选择左侧的 NPC，开始对话</div>
+  </div>
+  <div class="chat-input-wrap">
+    <input type="text" id="chatInput" placeholder="输入你的话..." disabled
+           onkeydown="if(event.key==='Enter')sendMessage()">
+    <button class="btn accent" id="sendBtn" disabled onclick="sendMessage()">发送</button>
+  </div>
+</div>
+
+<!-- Editor Overlay -->
+<div class="overlay" id="editorOverlay">
+  <div class="editor" id="editorContent"></div>
+</div>
+
+<script>
+// ================================================================
+// State
+// ================================================================
+function genUUID() {
+  try { return crypto.randomUUID(); } catch(e) {}
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => {
+    const r = Math.random() * 16 | 0;
+    return (c === 'x' ? r : (r & 0x3 | 0x8)).toString(16);
+  });
+}
+
+let state = {
+  npcs: [],
+  activeNpcId: null,
+  session: 'sess-' + genUUID().slice(0, 8),
+  chatMessages: {},
+  npcCache: {},
+  sending: false,
+};
+let editData = null;
+
+// ================================================================
+// Init
+// ================================================================
+function init() {
+  loadNpcs();
+}
+
+async function loadNpcs() {
+  try {
+    const res = await fetch('/api/npcs');
+    state.npcs = await res.json();
+    renderNpcList();
+    document.getElementById('apiStatus').style.color = 'var(--success)';
+    document.getElementById('apiLabel').textContent = 'DeepSeek ●';
+    if (state.npcs.length > 0 && !state.activeNpcId) selectNpc(state.npcs[0].id);
+  } catch(e) {
+    document.getElementById('apiStatus').style.color = 'var(--danger)';
+    document.getElementById('apiLabel').textContent = '离线';
+  }
+}
+
+function renderNpcList() {
+  document.getElementById('npcList').innerHTML = state.npcs.map(n => `
+    <div class="npc-card ${n.id === state.activeNpcId ? 'active' : ''}" onclick="selectNpc('${n.id}')">
+      <div class="info">
+        <div class="name">${esc(n.name)}</div>
+        <div class="role">${esc(n.role)}</div>
+        <div class="loc">${esc(n.location)}</div>
+      </div>
+      <button class="delete-btn" title="删除此 NPC" onclick="deleteNpcFromSidebar(event, '${n.id}')">&times;</button>
+    </div>
+  `).join('');
+}
+
+// ================================================================
+// NPC Selection
+// ================================================================
+async function selectNpc(id) {
+  if (state.activeNpcId === id && state.chatMessages[id] && state.chatMessages[id].length > 0) return;
+  if (state.activeNpcId && state.activeNpcId !== id) syncChatToCache(state.activeNpcId);
+  state.activeNpcId = id;
+
+  if (state.npcCache[id] && state.chatMessages[id] && state.chatMessages[id].length > 0) {
+    restoreNpcUI(state.npcCache[id]); renderNpcList(); return;
+  }
+
+  try {
+    const res = await fetch(`/api/npcs/${id}/full?session=${state.session}`);
+    const data = await res.json();
+    state.npcCache[id] = data;
+
+    if (!state.chatMessages[id] || state.chatMessages[id].length === 0) {
+      if (data.conversation_history && data.conversation_history.length > 0) {
+        state.chatMessages[id] = data.conversation_history.map(t => ({
+          role: t.speaker === 'player' ? 'player' : 'npc',
+          content: t.content, emotion: t.emotion || '',
+        }));
+      } else {
+        state.chatMessages[id] = [];
+      }
+    }
+    restoreNpcUI(data); renderNpcList();
+    if (state.chatMessages[id].length === 0) {
+      addSystemMsg(`你来到了 ${data.template?.location || '未知地点'}。面前站着 ${data.name} —— ${data.role}。`);
+    }
+  } catch(e) {
+    document.getElementById('headerName').textContent = '加载失败';
+  }
+}
+
+function restoreNpcUI(data) {
+  document.getElementById('headerName').textContent = data.name;
+  document.getElementById('headerRole').textContent = `${data.role} · ${data.template?.location || ''}`;
+  document.getElementById('moodWrap').style.display = 'flex';
+  document.getElementById('chatInput').disabled = false;
+  document.getElementById('sendBtn').disabled = false;
+  updateMoodBar(data.mood);
+  renderChat(data.id || state.activeNpcId);
+}
+
+function syncChatToCache(npcId) {
+  const msgs = [];
+  document.querySelectorAll('.chat-msg').forEach(el => {
+    const senderEl = el.querySelector('.sender');
+    const emoEl = el.querySelector('.emotion-tag');
+    const senderText = senderEl ? senderEl.childNodes[0]?.textContent?.trim() : '';
+    const emotion = emoEl ? emoEl.textContent.replace(/[\[\]]/g, '') : '';
+    let content = '';
+    if (senderEl) {
+      const clone = el.cloneNode(true);
+      const s = clone.querySelector('.sender'); if (s) s.remove();
+      const e = clone.querySelector('.emotion-tag'); if (e) e.remove();
+      content = clone.textContent?.trim() || '';
+    }
+    if (content) msgs.push({ role: senderText === '你' ? 'player' : 'npc', content, emotion });
+  });
+  document.querySelectorAll('[style*="text-align:center"]').forEach(el => {
+    msgs.push({ role: 'system', content: el.textContent?.trim() || '' });
+  });
+  if (msgs.length > 0) state.chatMessages[npcId] = msgs;
+}
+
+function renderChat(npcId) {
+  const area = document.getElementById('chatArea');
+  const msgs = state.chatMessages[npcId] || [];
+  area.innerHTML = '';
+  if (msgs.length === 0) { area.innerHTML = '<div class="empty-state">选择左侧的 NPC，开始对话</div>'; return; }
+  msgs.forEach(m => {
+    if (m.role === 'system') {
+      area.innerHTML += `<div style="text-align:center;color:var(--text-dim);font-size:0.82rem;padding:8px;">${esc(m.content)}</div>`;
+    } else {
+      const cls = m.role === 'player' ? 'player' : 'npc';
+      const sender = m.role === 'player' ? '你' : document.getElementById('headerName').textContent;
+      const emoTag = m.emotion ? `<span class="emotion-tag">[${esc(m.emotion)}]</span>` : '';
+      area.innerHTML += `<div class="chat-msg ${cls}"><div class="sender">${sender}${emoTag}</div>${esc(m.content)}</div>`;
+    }
+  });
+  area.scrollTop = area.scrollHeight;
+}
+
+function updateMoodBar(mood) {
+  const v = mood.value;
+  const bar = document.getElementById('moodBar'); bar.style.width = v + '%';
+  const icons = { CHEERFUL: '😏', NEUTRAL: '😐', GRUMPY: '😤', IRRITATED: '🤬' };
+  document.getElementById('moodIcon').textContent = icons[mood.tier] || '😐';
+  document.getElementById('moodLabel').textContent = mood.label || v + '%';
+  if (v >= 75) bar.style.background = '#5a9e5f';
+  else if (v >= 40) bar.style.background = '#8a7e5f';
+  else if (v >= 20) bar.style.background = '#c47a3c';
+  else bar.style.background = '#c44a3c';
+}
+
+// ================================================================
+// Chat
+// ================================================================
+function addMsg(role, content, emotion) {
+  const area = document.getElementById('chatArea');
+  const el = document.querySelector('.empty-state'); if (el) el.remove();
+  const cls = role === 'player' ? 'player' : 'npc';
+  const sender = role === 'player' ? '你' : document.getElementById('headerName').textContent;
+  const emoTag = emotion ? `<span class="emotion-tag">[${esc(emotion)}]</span>` : '';
+  area.innerHTML += `<div class="chat-msg ${cls}"><div class="sender">${sender}${emoTag}</div>${esc(content)}</div>`;
+  area.scrollTop = area.scrollHeight;
+  const id = state.activeNpcId;
+  if (id) { if (!state.chatMessages[id]) state.chatMessages[id] = []; state.chatMessages[id].push({ role, content, emotion: emotion || '' }); }
+}
+
+function addSystemMsg(text) {
+  const area = document.getElementById('chatArea');
+  const el = document.querySelector('.empty-state'); if (el) el.remove();
+  area.innerHTML += `<div style="text-align:center;color:var(--text-dim);font-size:0.82rem;padding:8px;">${esc(text)}</div>`;
+  area.scrollTop = area.scrollHeight;
+  const id = state.activeNpcId;
+  if (id) { if (!state.chatMessages[id]) state.chatMessages[id] = []; state.chatMessages[id].push({ role: 'system', content: text }); }
+}
+
+function showTyping() {
+  const area = document.getElementById('chatArea');
+  const el = document.querySelector('.empty-state'); if (el) el.remove();
+  const d = document.createElement('div'); d.className = 'typing-indicator'; d.id = 'typingIndicator';
+  d.innerHTML = '<span></span><span></span><span></span>';
+  area.appendChild(d); area.scrollTop = area.scrollHeight;
+}
+function hideTyping() { const el = document.getElementById('typingIndicator'); if (el) el.remove(); }
+
+function setSending(active) {
+  state.sending = active;
+  document.getElementById('chatInput').disabled = active;
+  document.getElementById('sendBtn').disabled = active;
+  document.getElementById('sendBtn').textContent = active ? '...' : '发送';
+  document.getElementById('chatInput').placeholder = active ? 'NPC 正在思考...' : '输入你的话...';
+  if (!active) document.getElementById('chatInput').focus();
+}
+
+async function sendMessage() {
+  if (state.sending) return;
+  const input = document.getElementById('chatInput');
+  const msg = input.value.trim();
+  if (!msg || !state.activeNpcId) return;
+  input.value = '';
+  addMsg('player', msg);
+  showTyping(); setSending(true);
+  try {
+    const res = await fetch('/api/chat', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ npc_id: state.activeNpcId, message: msg, session: state.session }),
+    });
+    const data = await res.json();
+    hideTyping();
+    if (data.error) { addSystemMsg('⚠ ' + data.error); setSending(false); return; }
+    addMsg('npc', data.content, data.emotion);
+    updateMoodBar(data.mood);
+    if (state.npcCache[state.activeNpcId]) state.npcCache[state.activeNpcId].mood = data.mood;
+  } catch(e) { hideTyping(); addSystemMsg('⚠ 连接失败'); }
+  setSending(false);
+}
+
+async function resetChat() {
+  if (!state.activeNpcId) return;
+  state.chatMessages[state.activeNpcId] = [];
+  await fetch('/api/chat/reset', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ npc_id: state.activeNpcId, session: state.session }),
+  });
+  const res = await fetch(`/api/npcs/${state.activeNpcId}/full?session=${state.session}`);
+  const data = await res.json();
+  state.npcCache[state.activeNpcId] = data;
+  restoreNpcUI(data);
+  addSystemMsg(`你来到了 ${data.template?.location || '未知地点'}。面前站着 ${data.name} —— ${data.role}。`);
+}
+
+// ================================================================
+// Delete NPC
+// ================================================================
+async function deleteNpcFromSidebar(event, npcId) {
+  event.stopPropagation();
+  const npc = state.npcs.find(n => n.id === npcId);
+  const name = npc ? npc.name : npcId;
+  if (!confirm(`确定删除 NPC「${name}」吗？`)) return;
+  await fetch(`/api/templates/${npcId}`, { method: 'DELETE' });
+  delete state.chatMessages[npcId]; delete state.npcCache[npcId];
+  if (state.activeNpcId === npcId) {
+    state.activeNpcId = null;
+    document.getElementById('chatArea').innerHTML = '<div class="empty-state">选择左侧的 NPC，开始对话</div>';
+    document.getElementById('moodWrap').style.display = 'none';
+    document.getElementById('chatInput').disabled = true;
+    document.getElementById('sendBtn').disabled = true;
+  }
+  await loadNpcs();
+  toast('已删除「' + name + '」');
+}
+
+// ================================================================
+// Template Editor
+// ================================================================
+async function openEditor(npcId) {
+  editData = null;
+  if (npcId) { const res = await fetch('/api/templates/' + npcId); editData = await res.json(); }
+  const t = editData || {
+    id:'',name:'',role:'',location:'',backstory:'',personality:'',appearance:'',world_setting:'',
+    initial_mood:60,
+    mood_profile:{decay_per_turn:3,bump_positive:8,penalty_negative:15,threshold_cheerful:75,threshold_neutral:40,threshold_irritated:20},
+    knowledge:[],speech_style:{good_mood:'',normal:'',bad_mood:'',furious:''}
+  };
+  const mp = t.mood_profile || {};
+  document.getElementById('editorContent').innerHTML = `
+    <h2>${npcId ? '编辑' : '创建'} NPC 模板</h2>
+    <div class="row"><div><label>ID (英文)</label><input id="eid" value="${esc(t.id||'')}" ${npcId?'readonly':''}></div><div><label>名字</label><input id="ename" value="${esc(t.name||'')}"></div></div>
+    <div class="row"><div><label>职业</label><input id="erole" value="${esc(t.role||'')}"></div><div><label>地点</label><input id="eloc" value="${esc(t.location||'')}"></div></div>
+    <div><label>外貌</label><input id="eappear" value="${esc(t.appearance||'')}"></div>
+    <div><label>世界观设定</label><textarea id="eworld">${esc(t.world_setting||'')}</textarea></div>
+    <div><label>背景故事</label><textarea id="eback">${esc(t.backstory||'')}</textarea></div>
+    <div><label>性格描述</label><textarea id="epersona">${esc(t.personality||'')}</textarea></div>
+    <div class="template-editor-section">
+      <h3>🎭 四档语气</h3>
+      <div class="row"><div><label>心情好</label><textarea id="ess_good">${esc(t.speech_style?.good_mood||'')}</textarea></div><div><label>正常</label><textarea id="ess_normal">${esc(t.speech_style?.normal||'')}</textarea></div></div>
+      <div class="row"><div><label>不耐烦</label><textarea id="ess_bad">${esc(t.speech_style?.bad_mood||'')}</textarea></div><div><label>暴怒</label><textarea id="ess_furious">${esc(t.speech_style?.furious||'')}</textarea></div></div>
+    </div>
+    <div class="template-editor-section">
+      <h3>🎯 心情参数</h3>
+      <div class="row"><div><label>初始心情</label><input type="number" id="emood_init" value="${t.initial_mood||60}" min="0" max="100"></div><div><label>每回合衰减</label><input type="number" id="emp_decay" value="${mp.decay_per_turn||3}" min="0" max="20"></div></div>
+      <div class="row"><div><label>正面回弹</label><input type="number" id="emp_pos" value="${mp.bump_positive||8}" min="0" max="50"></div><div><label>负面惩罚</label><input type="number" id="emp_neg" value="${mp.penalty_negative||15}" min="0" max="50"></div></div>
+      <div class="row3"><div><label>愉悦阈值</label><input type="number" id="emp_tc" value="${mp.threshold_cheerful||75}" min="0" max="100"></div><div><label>中性阈值</label><input type="number" id="emp_tn" value="${mp.threshold_neutral||40}" min="0" max="100"></div><div><label>暴躁阈值</label><input type="number" id="emp_ti" value="${mp.threshold_irritated||20}" min="0" max="100"></div></div>
+    </div>
+    <div class="template-editor-section">
+      <h3>📚 知识库</h3>
+      <div class="knowledge-tags" id="eknowTags">${(t.knowledge||[]).map((k,i)=>`<span class="knowledge-tag">${esc(k)}<span class="remove" onclick="removeKnow(${i})">×</span></span>`).join('')}</div>
+      <div class="add-tag-row"><input id="eknowInput" placeholder="添加一条知识..."><button class="btn small" onclick="addKnow()">+</button></div>
+    </div>
+    <div class="actions">
+      ${npcId?`<button class="btn danger small" onclick="deleteTemplate('${npcId}')">删除</button>`:''}
+      ${npcId?`<button class="btn small" onclick="duplicateTemplate('${npcId}')">复制</button>`:''}
+      <button class="btn" onclick="closeEditor()">取消</button>
+      <button class="btn accent" onclick="saveTemplate('${npcId||''}')">保存</button>
+    </div>`;
+  document.getElementById('editorContent')._knowledge = [...(t.knowledge||[])];
+  document.getElementById('editorOverlay').classList.add('show');
+}
+
+function addKnow(){const v=document.getElementById('eknowInput').value.trim();if(!v)return;const arr=document.getElementById('editorContent')._knowledge||[];arr.push(v);document.getElementById('editorContent')._knowledge=arr;renderKnowTags(arr);document.getElementById('eknowInput').value='';}
+function removeKnow(i){const arr=document.getElementById('editorContent')._knowledge||[];arr.splice(i,1);renderKnowTags(arr);}
+function renderKnowTags(arr){document.getElementById('eknowTags').innerHTML=arr.map((k,i)=>`<span class="knowledge-tag">${esc(k)}<span class="remove" onclick="removeKnow(${i})">×</span></span>`).join('');}
+function closeEditor(){document.getElementById('editorOverlay').classList.remove('show');}
+
+async function saveTemplate(existingId) {
+  const data = {
+    id:document.getElementById('eid').value.trim(),name:document.getElementById('ename').value.trim(),
+    role:document.getElementById('erole').value.trim(),location:document.getElementById('eloc').value.trim(),
+    appearance:document.getElementById('eappear').value.trim(),world_setting:document.getElementById('eworld').value.trim(),
+    backstory:document.getElementById('eback').value.trim(),personality:document.getElementById('epersona').value.trim(),
+    initial_mood:parseInt(document.getElementById('emood_init').value)||60,
+    mood_profile:{decay_per_turn:parseInt(document.getElementById('emp_decay').value)||3,bump_positive:parseInt(document.getElementById('emp_pos').value)||8,penalty_negative:parseInt(document.getElementById('emp_neg').value)||15,threshold_cheerful:parseInt(document.getElementById('emp_tc').value)||75,threshold_neutral:parseInt(document.getElementById('emp_tn').value)||40,threshold_irritated:parseInt(document.getElementById('emp_ti').value)||20},
+    knowledge:document.getElementById('editorContent')._knowledge||[],
+    speech_style:{good_mood:document.getElementById('ess_good').value.trim(),normal:document.getElementById('ess_normal').value.trim(),bad_mood:document.getElementById('ess_bad').value.trim(),furious:document.getElementById('ess_furious').value.trim()},
+  };
+  if(!data.id){toast('请输入 ID',true);return;} if(!data.name){toast('请输入名字',true);return;}
+  const method=existingId?'PUT':'POST', url=existingId?`/api/templates/${existingId}`:'/api/templates';
+  const res=await fetch(url,{method,headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
+  if(res.ok){closeEditor();await loadNpcs();if(!existingId)selectNpc(data.id);toast(existingId?'模板已更新':'模板已创建');}
+  else{const err=await res.json();toast(err.error||'保存失败',true);}
+}
+
+async function deleteTemplate(id){if(!confirm(`确定删除 "${id}"？`))return;await fetch(`/api/templates/${id}`,{method:'DELETE'});closeEditor();if(state.activeNpcId===id)state.activeNpcId=null;delete state.chatMessages[id];delete state.npcCache[id];await loadNpcs();if(state.npcs.length>0)selectNpc(state.npcs[0].id);toast('模板已删除');}
+async function duplicateTemplate(id){const res=await fetch(`/api/templates/${id}/duplicate`,{method:'POST'});if(res.ok){closeEditor();await loadNpcs();toast('模板已复制');}}
+
+function esc(s){return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
+function toast(msg,isErr){const el=document.createElement('div');el.className='toast'+(isErr?' error':'');el.textContent=msg;document.body.appendChild(el);setTimeout(()=>el.remove(),2200);}
+document.getElementById('editorOverlay').addEventListener('click',function(e){if(e.target===this)closeEditor();});
+
+init();
+</script>
+</body>
+</html>

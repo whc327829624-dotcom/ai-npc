@@ -1,0 +1,12 @@
+services:
+  npc:
+    build: .
+    container_name: ai-npc-prototype
+    ports:
+      - "8080:5000"
+    environment:
+      - DEEPSEEK_API_KEY=${DEEPSEEK_API_KEY}
+    restart: unless-stopped
+    volumes:
+      - ./npc_templates:/app/npc_templates
+      - ./data:/app/data
